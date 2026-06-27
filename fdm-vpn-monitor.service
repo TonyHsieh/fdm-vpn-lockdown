@@ -1,0 +1,12 @@
+[Unit]
+Description=Free Download Manager NordVPN Kill-Switch Daemon
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/bin/bash -c 'while true; do /home/%u/.local/bin/fdm-gatekeeper.sh --check-and-kill; sleep 3; done'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
