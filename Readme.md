@@ -23,3 +23,75 @@ fdm-vpn-lockdown/
 ├── fdm-vpn-monitor.service # Systemd service tracking network interfaces
 ├── install.sh              # Idempotent deployment utility
 └── uninstall.sh            # Complete environment cleanup utility
+```
+
+---
+
+## 🚀 Installation & Removal
+
+### Deploy Lockdown
+```bash
+./install.sh
+```
+* Pre-checks that both `fdm` and `nordvpn` CLI are present and that NordVPN is actively connected.
+* Installs the gatekeeper to `~/.local/bin/fdm-gatekeeper.sh`.
+* Configures application desktop entry override.
+* Enables and starts `fdm-vpn-monitor.service` via `systemctl --user`.
+
+### Uninstall & Restore Defaults
+```bash
+./uninstall.sh
+```
+* Stops and disables the systemd monitor daemon.
+* Removes custom scripts and desktop shortcuts, reverting FDM to system defaults.
+
+---
+
+## 🔧 Troubleshooting & FAQ
+
+### 1. NordVPN Fails to Connect ("We couldn't connect you to the VPN") / FDM Blocked
+* **Symptom:** FDM will not launch (blocked by gatekeeper) or is immediately killed. Running `nordvpn connect` repeatedly fails with:
+  > *"We couldn't connect you to the VPN. Please check your internet connection and try again."*  
+  Meanwhile, `nordvpn account` still displays an active subscription.
+* **Root Cause:** A silent authentication token or WireGuard key expiration on NordVPN's servers. The local client caches account status, but server-side handshake requests are rejected.
+* **Diagnosis:** Inspect daemon logs for authentication/key errors:
+  ```bash
+  journalctl -u nordvpnd -n 30 --no-pager | grep -iE "invalidkey|auth_failed|expired"
+  ```
+  *(Look for `TelioError: InvalidKey` on NordLynx or `AUTH_FAILED,Authentication Rejected` on OpenVPN).*
+* **Solution:** Force a session reset by logging out and back in:
+  ```bash
+  nordvpn logout
+  nordvpn login
+  ```
+  *(Tip: To avoid opening a browser, generate a token from your [Nord Account Dashboard](https://my.nordaccount.com/admin/access-tokens/) and run `nordvpn login --token "<token>"`).*
+
+---
+
+### 2. Does Post-Quantum VPN (PQE) Slow Down Downloads?
+* **Answer:** **No, throughput is virtually identical.**
+* **How It Works:** Post-quantum encryption uses **ML-KEM** (NIST-standardized lattice cryptography) **only during the initial handshake** to securely negotiate session keys. Once connected, all bulk traffic (including multi-gigabyte downloads) is encrypted and decrypted using standard, hardware-accelerated **WireGuard symmetric ciphers (ChaCha20-Poly1305)**.
+* **Compatibility Notes:**
+  * Requires **NordLynx** protocol (`nordvpn set technology nordlynx`).
+  * Incompatible with **Meshnet**, **Dedicated IP**, and **OpenVPN**.
+* **Commands:**
+  ```bash
+  nordvpn set post-quantum enabled   # Turn on quantum-resistant handshake
+  nordvpn set post-quantum disabled  # Turn off
+  ```
+
+---
+
+### 3. Verifying the Kill-Switch Interlock
+* **Check Tunnel Interface:**
+  ```bash
+  ip link show dev nordlynx
+  ```
+* **Verify Systemd User Daemon:**
+  ```bash
+  systemctl --user status fdm-vpn-monitor.service
+  ```
+* **Test Gatekeeper Manually:**
+  ```bash
+  ~/.local/bin/fdm-gatekeeper.sh --check-and-kill
+  ```
